@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+
+<title>Live Chat</title>
+
+<script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+
+<style>
+
+*{
+  margin:0;
+  padding:0;
+  box-sizing:border-box;
+  font-family:Arial;
+}
+
+body{
+  background:#0f172a;
+  color:white;
+  display:flex;
+  height:100vh;
+}
+
+
+/* SIDEBAR */
+
+.sidebar{
+  width:300px;
+  background:#111827;
+  padding:20px;
+  overflow:auto;
+}
+
+.sidebar h2{
+  margin-bottom:15px;
+  color:#8b5cf6;
+}
+
+.user{
+  background:#1e293b;
+  padding:12px;
+  margin-bottom:10px;
+  border-radius:10px;
+}
+
+.user button{
+  margin-top:10px;
+  margin-right:5px;
+}
+
+
+/* CHAT */
+
+.chat{
+  flex:1;
+  display:flex;
+  flex-direction:column;
+}
+
+.top{
+  padding:20px;
+  background:#111827;
+  font-size:24px;
+  color:#8b5cf6;
+  font-weight:bold;
+}
+
+#messages{
+  flex:1;
+  overflow:auto;
+  padding:20px;
+}
+
+.msg{
+  background:#1e293b;
+  padding:15px;
+  margin-bottom:15px;
+  border-radius:10px;
+}
+
+.msg b{
+  color:#8b5cf6;
+}
+
+.bottom{
+  display:flex;
+  padding:20px;
+  background:#111827;
+}
+
+#msg{
+  flex:1;
+  padding:14px;
+  border:none;
+  border-radius:10px;
+  background:#1e293b;
+  color:white;
+  outline:none;
+}
+
+button{
+  margin-left:10px;
+  padding:12px;
+  border:none;
+  border-radius:10px;
+  background:#7c3aed;
+  color:white;
+  cursor:pointer;
+}
+
+button:hover{
+  background:#6d28d9;
+}
+
+</style>
+
+</head>
+
+<body>
+
+
+<!-- SIDEBAR -->
+
+<div class="sidebar">
+
+  <h2>Online Users</h2>
+
+  <div id="onlineUsers"></div>
+
+  <br>
+
+  <div id="adminPanel">
+
+    <h2>All Users</h2>
+
+    <div id="allUsers"></div>
+
+  </div>
+
+</div>
+
+
+
+<!-- CHAT -->
+
+<div class="chat">
+
+<div class="top">
+Live Chat Room
+<button
+onclick="logout()"
+style="float:right;background:red;">
+Logout
+</button>
+
+</div>
+
+<div id="messages"></div>
+
+<div class="bottom">
+
+<input
+type="text"
+id="msg"
+placeholder="Type message">
+
+<button onclick="sendMessage()">
+Send
+</button>
+
+</div>
+
+</div>
+
+
+
+<script>
+
+const socket = io("http://localhost:5000");
+
+const username =
+localStorage.getItem("username");
+
+const userId =
+localStorage.getItem("userId");
+
+const role =
+localStorage.getItem("role");
+
+
+// JOIN ROOM
+
+socket.emit("joinRoom", username);
+
+
+
+// ================= ONLINE USERS =================
+
+socket.on("onlineUsers", (users) => {
+
+  onlineUsers.innerHTML = "";
+
+  users.forEach(user => {
+
+    onlineUsers.innerHTML += `
+      <div class="user">
+        ${user}
+      </div>
+    `;
+  });
+
+});
+
+
+
+// ================= LOAD OLD MESSAGES =================
+
+socket.on("loadMessages", (allMessages) => {
+
+  messages.innerHTML = "";
+
+  allMessages.forEach(msgData => {
+
+    addMessage(
+      msgData.sender,
+      msgData.text,
+      msgData._id
+    );
+
+  });
+
+});
+
+
+
+// ================= NEW MESSAGE =================
+
+socket.on("message", (data) => {
+
+  addMessage(
+    data.user,
+    data.text,
+    data.id
+  );
+
+});
+
+
+
+
+// ================= ADD MESSAGE =================
+
+function addMessage(user, text, id){
+
+  const div = document.createElement("div");
+
+  div.classList.add("msg");
+
+  div.id = id;
+
+  div.innerHTML = `
+
+    <b>${user}</b>
+
+    <p>${text}</p>
+
+    ${
+      user === username
+      ?
+
+      `<button onclick="editMessage('${id}')">
+        Edit
+      </button>`
+
+      :
+
+      ""
+    }
+
+  `;
+
+  messages.appendChild(div);
+
+}
+
+
+
+
+// ================= SEND MESSAGE =================
+
+function sendMessage(){
+
+  if(msg.value.trim() === ""){
+    return;
+  }
+
+  socket.emit("sendMessage", {
+
+    text: msg.value,
+
+    username,
+
+    userId
+
+  });
+
+  msg.value = "";
+}
+
+
+
+
+// ================= EDIT MESSAGE =================
+
+function editMessage(id){
+
+  const newText =
+    prompt("Edit message");
+
+  if(!newText){
+    return;
+  }
+
+  socket.emit("editMessage", {
+
+    messageId:id,
+
+    newText:newText
+
+  });
+
+}
+
+
+
+
+// ================= UPDATE MESSAGE =================
+
+socket.on("messageEdited", (data) => {
+
+  const div =
+    document.getElementById(data.messageId);
+
+  if(div){
+
+    div.querySelector("p").innerText =
+      data.newText;
+  }
+
+});
+
+
+
+
+
+// ================= ADMIN PANEL =================
+
+async function loadAllUsers(){
+
+  // HIDE FOR NORMAL USERS
+
+  if(role !== "admin"){
+
+    document.getElementById(
+      "adminPanel"
+    ).style.display = "none";
+
+    return;
+  }
+
+
+  const token =
+    localStorage.getItem("token");
+
+
+  const response = await fetch(
+    "http://localhost:5000/api/admin/users",
+    {
+      headers:{
+        Authorization: token
+      }
+    }
+  );
+
+  const users = await response.json();
+
+  allUsers.innerHTML = "";
+
+
+  users.forEach(user => {
+
+    allUsers.innerHTML += `
+
+      <div class="user">
+
+        <b>${user.name}</b>
+
+        <br><br>
+
+        ${user.email}
+
+        <br><br>
+
+        Role: ${user.role}
+
+        <br><br>
+
+        <button
+          onclick="updateUser('${user._id}')">
+          Update
+        </button>
+
+        <button
+          onclick="deleteUser('${user._id}')">
+          Delete
+        </button>
+
+      </div>
+
+    `;
+  });
+
+}
+
+
+
+
+// ================= DELETE USER =================
+
+async function deleteUser(id){
+
+  const token =
+    localStorage.getItem("token");
+
+  await fetch(
+
+    `http://localhost:5000/api/admin/users/${id}`,
+
+    {
+      method:"DELETE",
+
+      headers:{
+        Authorization: token
+      }
+    }
+
+  );
+
+  loadAllUsers();
+
+}
+
+
+
+
+// ================= UPDATE USER =================
+
+async function updateUser(id){
+
+  const newName =
+    prompt("Enter new username");
+
+  if(!newName){
+    return;
+  }
+
+  const token =
+    localStorage.getItem("token");
+
+  await fetch(
+
+    `http://localhost:5000/api/admin/users/${id}`,
+
+    {
+      method:"PUT",
+
+      headers:{
+        "Content-Type":"application/json",
+
+        Authorization: token
+      },
+
+      body: JSON.stringify({
+        name:newName
+      })
+    }
+
+  );
+
+  loadAllUsers();
+
+}
+
+
+
+// LOAD USERS
+
+loadAllUsers();
+// ================= LOGOUT =================
+
+function logout(){
+
+  localStorage.clear();
+
+  window.location.href =
+    "index.html";
+}
+
+</script>
+
+</body>
+</html>

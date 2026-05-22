@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html>
+<head>
+
+  <title>Admin Panel</title>
+
+  <style>
+
+    body{
+      background:#0f172a;
+      color:white;
+      font-family:Arial;
+      padding:30px;
+    }
+
+    h1{
+      margin-bottom:20px;
+    }
+
+    .user{
+      background:#1e293b;
+      padding:15px;
+      margin-bottom:10px;
+      border-radius:10px;
+    }
+
+    button{
+      padding:8px 15px;
+      border:none;
+      border-radius:8px;
+      cursor:pointer;
+      margin-top:10px;
+      margin-right:10px;
+    }
+
+    .delete{
+      background:red;
+      color:white;
+    }
+
+    .update{
+      background:#7c3aed;
+      color:white;
+    }
+
+  </style>
+
+</head>
+
+<body>
+
+<h1>Admin Dashboard</h1>
+
+<div id="users"></div>
+
+<script>
+
+const token = localStorage.getItem("token");
+
+async function getUsers(){
+
+  const response = await fetch(
+    "http://localhost:5000/api/admin/users",
+    {
+      headers:{
+        authorization: token
+      }
+    }
+  );
+
+  const users = await response.json();
+
+  const usersDiv = document.getElementById("users");
+
+  usersDiv.innerHTML = "";
+
+  users.forEach(user => {
+
+    usersDiv.innerHTML += `
+
+      <div class="user">
+
+        <h3>${user.name}</h3>
+
+        <p>${user.email}</p>
+
+        <p>${user.role}</p>
+
+        <button
+          class="delete"
+          onclick="deleteUser('${user._id}')"
+        >
+          Delete
+        </button>
+
+      </div>
+
+    `;
+
+  });
+
+}
+
+
+async function deleteUser(id){
+
+  await fetch(
+    `http://localhost:5000/api/admin/users/${id}`,
+    {
+      method:"DELETE",
+
+      headers:{
+        authorization: token
+      }
+    }
+  );
+
+  getUsers();
+}
+
+getUsers();
+
+</script>
+
+</body>
+</html>
